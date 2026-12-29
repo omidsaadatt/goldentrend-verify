@@ -28,6 +28,7 @@
     .muted { color: var(--muted); font-size: 13px; }
     .small-btn { width: auto; padding: 6px 10px; font-size: 12px; margin-top: 0; }
     .comment { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+    #statusMsg { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--bad); }
   </style>
 </head>
 <body>
@@ -45,12 +46,13 @@
       <input id="passInput" type="password" placeholder="رمز: حداقل ۸ کاراکتر انگلیسی، ۱ حرف بزرگ، ۱ نماد (مثل # یا $)" />
       <label class="row muted"><input id="rulesCheck" type="checkbox" style="width:auto" /> قوانین را خواندم و می‌پذیرم</label>
       <div class="row">
-        <button onclick="signUp()">ثبت‌نام</button>
+        <button id="btnSignUp" onclick="signUp()">ثبت‌نام</button>
         <button class="secondary" onclick="signIn()">ورود</button>
       </div>
       <div class="row">
         <button class="secondary" onclick="resetPassword()">فراموشی رمز (ارسال لینک به ایمیل)</button>
       </div>
+      <div id="statusMsg"></div>
       <div id="changePassBox" class="card" style="display:none;margin-top:10px">
         <h4>تغییر رمز عبور</h4>
         <input id="newPassInput" type="password" placeholder="رمز جدید (مطابق قوانین)" />
@@ -95,6 +97,22 @@
   </div>
 
 <script>
+const statusEl = document.getElementById("statusMsg");
+function showStatus(msg, isOk = false) {
+  if (statusEl) {
+    statusEl.style.color = isOk ? "#137333" : "#c5221f";
+    statusEl.innerText = msg;
+  }
+}
+
+window.onerror = function(msg) {
+  showStatus("خطای سیستم: " + msg);
+};
+
+if (typeof supabase === "undefined") {
+  showStatus("اتصال به سرور Supabase برقرار نشد. لطفاً VPN را بررسی و صفحه را رفرش کنید.");
+}
+
 const SUPABASE_URL = "https://knjttymxkmkckcyajkqil.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_bAHBMSEmmstIW0HwoAnkNA_UwAqUutd";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -114,53 +132,65 @@ function validatePassword(pw) {
 }
 
 async function signUp() {
+  showStatus("در حال ارسال اطلاعات...", true);
   const alias = document.getElementById("aliasInput").value.trim();
   const email = document.getElementById("emailInput").value.trim();
   const password = document.getElementById("passInput").value;
   const accepted = document.getElementById("rulesCheck").checked;
 
-  if (!accepted) return alert("ابتدا قوانین را بپذیرید.");
-  if (!alias) return alert("اسم مستعار الزامی است.");
+  if (!accepted) return showStatus("ابتدا تیک قوانین را بزنید.");
+  if (!alias) return showStatus("اسم مستعار الزامی است.");
+  if (!email) return showStatus("ایمیل الزامی است.");
   if (!validatePassword(password)) {
-    return alert("رمز باید حداقل ۸ کاراکتر انگلیسی، شامل یک حرف بزرگ و یک نماد (مثل $ یا #) باشد.");
+    return showStatus("رمز باید حداقل ۸ کاراکتر انگلیسی، شامل یک حرف بزرگ و یک نماد (مثل $ یا #) باشد.");
   }
 
-  const { data, error } = await sb.auth.signUp({ email, password });
-  if (error) return alert(error.message);
-  if (data.user) {
-    const { error: pErr } = await sb.from("profiles").insert({
-      id: data.user.id,
-      username: alias,
-      score: 0
-    });
-    if (pErr) alert("پروفایل بعد از تأیید ایمیل ساخته می‌شود: " + pErr.message);
+  try {
+    const { data, error } = await sb.auth.signUp({ email, password });
+    if (error) return showStatus("خطا: " + error.message);
+    if (data.user) {
+      const { error: pErr } = await sb.from("profiles").insert({
+        id: data.user.id,
+        username: alias,
+        score: 0
+      });
+      if (pErr) console.log("profile note:", pErr.message);
+    }
+    showStatus("ثبت‌نام انجام شد! ایمیل خود (و پوشه Spam) را برای تأیید چک کنید.", true);
+  } catch (e) {
+    showStatus("خطا در ارتباط با سرور: " + e.message);
   }
-  alert("ایمیل تأیید ارسال شد.");
 }
 
 async function signIn() {
+  showStatus("در حال ورود...", true);
   const email = document.getElementById("emailInput").value.trim();
   const password = document.getElementById("passInput").value;
-  const { error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) return alert(error.message);
-  await initSession();
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return showStatus("خطا در ورود: " + error.message);
+    showStatus("", true);
+    await initSession();
+  } catch (e) {
+    showStatus("خطا در ارتباط با سرور: " + e.message);
+  }
 }
 
 async function resetPassword() {
   const email = document.getElementById("emailInput").value.trim();
-  if (!email) return alert("ایمیل را وارد کنید.");
+  if (!email) return showStatus("ایمیل را وارد کنید.");
   const { error } = await sb.auth.resetPasswordForEmail(email, {
     redirectTo: window.location.href
   });
-  if (error) return alert(error.message);
-  alert("لینک بازیابی رمز به ایمیل شما ارسال شد.");
+  if (error) return showStatus(error.message);
+  showStatus("لینک بازیابی رمز به ایمیل شما ارسال شد.", true);
 }
 
 async function updatePassword() {
   const pw = document.getElementById("newPassInput").value;
-  if (!validatePassword(pw)) return alert("رمز جدید شرایط لازم را ندارد.");
+  if (!validatePassword(pw)) return showStatus("رمز جدید شرایط لازم را ندارد.");
   const { error } = await sb.auth.updateUser({ password: pw });
-  if (error) return alert(error.message);
+  if (error) return showStatus(error.message);
   alert("رمز عبور با موفقیت تغییر کرد.");
 }
 
@@ -232,4 +262,156 @@ async function createPost() {
 
   try {
     const chart_url = await uploadChart(file);
-    const { error } = await sb.from("posts").
+    const { error } = await sb.from("posts").insert({
+      author_id: currentUser.id, symbol, timeframe, direction,
+      entry_price, stop_loss, take_profit, analysis_text, chart_url
+    });
+    if (error) return alert("خطا (احتمالاً سقف ۲ پست در روز پر شده): " + error.message);
+    alert("تحلیل منتشر شد.");
+    await renderProfileBar();
+    await loadFeed();
+  } catch (e) {
+    alert("خطا در آپلود چارت: " + e.message);
+  }
+}
+
+async function submitUpdate(postId) {
+  const text = prompt("توضیحات نتیجه تحلیل (بدون لینک):");
+  if (!text || hasForbiddenLink(text)) return alert("متن نامعتبر یا دارای لینک است.");
+  const fileInput = document.getElementById(`updFile-${postId}`);
+  let chartUrl = null;
+  if (fileInput?.files?.[0]) {
+    chartUrl = await uploadChart(fileInput.files[0]);
+  }
+  const { error } = await sb.from("posts").update({
+    has_update: true,
+    update_text: text,
+    update_chart_url: chartUrl,
+    update_created_at: new Date().toISOString()
+  }).eq("id", postId);
+  if (error) return alert(error.message);
+  await loadFeed();
+}
+
+async function reactUpdate(postId, reaction) {
+  const { error } = await sb.rpc("set_update_reaction", { p_post_id: postId, p_reaction: reaction });
+  if (error) return alert(error.message);
+  await loadFeed();
+  await renderProfileBar();
+}
+
+async function addComment(postId) {
+  const input = document.getElementById(`cInput-${postId}`);
+  const body = input.value.trim();
+  if (!body) return;
+  if (hasForbiddenLink(body)) return alert("ارسال لینک و تبلیغ در کامنت ممنوع است.");
+  const { error } = await sb.from("comments").insert({ post_id: postId, author_id: currentUser.id, body });
+  if (error) return alert(error.message);
+  input.value = "";
+  await loadFeed();
+}
+
+async function adminDeletePost(postId) {
+  const { error } = await sb.from("posts").update({ is_deleted: true }).eq("id", postId);
+  if (error) return alert(error.message);
+  await loadFeed();
+}
+
+async function adminDeleteComment(commentId) {
+  const { error } = await sb.from("comments").delete().eq("id", commentId);
+  if (error) return alert(error.message);
+  await loadFeed();
+}
+
+async function toggleTopAnalyst(val) {
+  const uid = document.getElementById("targetUserId").value.trim();
+  const { error } = await sb.from("profiles").update({ is_top_analyst: val }).eq("id", uid);
+  if (error) return alert(error.message);
+  alert("به‌روزرسانی شد.");
+}
+
+async function banUser(val) {
+  const uid = document.getElementById("targetUserId").value.trim();
+  const { error } = await sb.from("profiles").update({ is_banned: val }).eq("id", uid);
+  if (error) return alert(error.message);
+  alert("کاربر مسدود شد.");
+}
+
+function escapeHtml(s) {
+  return (s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+async function loadFeed() {
+  const { data: posts } = await sb
+    .from("posts")
+    .select("*, profiles!posts_author_id_fkey(username,score,is_top_analyst), comments(id,body,author_id,profiles(username))")
+    .eq("is_deleted", false)
+    .order("created_at", { ascending: false });
+
+  const isAdmin = currentProfile?.role === "admin";
+  const feed = document.getElementById("feed");
+  feed.innerHTML = (posts || []).map(p => {
+    const isOwner = p.author_id === currentUser.id;
+    const statusBadge = p.status === "verified" ? '<span class="badge ok">تأیید شده (+1)</span>'
+      : p.status === "invalid" ? '<span class="badge bad">رد شده</span>'
+      : '<span class="badge">در انتظار نتیجه</span>';
+
+    return `
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div class="row">
+            <strong>${escapeHtml(p.profiles?.username)}</strong>
+            <span class="badge">امتیاز: ${p.profiles?.score ?? 0}</span>
+            ${p.profiles?.is_top_analyst ? '<span class="badge top">تحلیل‌گر برتر</span>' : ''}
+            ${statusBadge}
+          </div>
+          ${isAdmin ? `<button class="small-btn danger" onclick="adminDeletePost('${p.id}')">حذف پست</button>` : ''}
+        </div>
+        <p class="muted">نماد: ${escapeHtml(p.symbol)} | تایم‌فریم: ${escapeHtml(p.timeframe)} ${p.direction ? '| جهت: ' + p.direction : ''}</p>
+        ${p.analysis_text ? `<p>${escapeHtml(p.analysis_text)}</p>` : ''}
+        <img class="chart" src="${p.chart_url}" alt="chart" />
+
+        ${p.has_update ? `
+          <div class="card" style="margin-top:10px;background:#f9fafb">
+            <strong>آپدیت نتیجه تحلیل:</strong>
+            <p>${escapeHtml(p.update_text)}</p>
+            ${p.update_chart_url ? `<img class="chart" src="${p.update_chart_url}" alt="update chart" />` : ''}
+            <div class="row" style="margin-top:8px">
+              <button class="small-btn" ${isOwner ? 'disabled' : ''} onclick="reactUpdate('${p.id}','like')">👍 تحلیل درست بود (${p.likes_count})</button>
+              <button class="small-btn secondary" ${isOwner ? 'disabled' : ''} onclick="reactUpdate('${p.id}','dislike')">👎 درست نبود (${p.dislikes_count})</button>
+            </div>
+          </div>
+        ` : (isOwner ? `
+          <div class="row" style="margin-top:8px">
+            <input type="file" id="updFile-${p.id}" accept="image/*" style="width:auto" />
+            <button class="small-btn" onclick="submitUpdate('${p.id}')">ثبت آپدیت نتیجه</button>
+          </div>
+        ` : '')}
+
+        <div class="comment">
+          ${(p.comments || []).map(c => `
+            <div class="row" style="justify-content:space-between;margin-bottom:4px">
+              <span><strong>${escapeHtml(c.profiles?.username || "کاربر")}:</strong> ${escapeHtml(c.body)}</span>
+              ${isAdmin ? `<button class="small-btn danger" onclick="adminDeleteComment('${c.id}')">حذف</button>` : ''}
+            </div>
+          `).join("")}
+          <div class="row">
+            <input id="cInput-${p.id}" placeholder="نظر خود را بنویسید (بدون لینک)..." />
+            <button class="small-btn" onclick="addComment('${p.id}')">ارسال</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+sb.auth.onAuthStateChange((event) => {
+  if (event === "PASSWORD_RECOVERY") {
+    document.getElementById("changePassBox").style.display = "block";
+  }
+});
+
+initSession();
+</script>
+</body>
+</html>
