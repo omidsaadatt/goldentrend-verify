@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>راستی‌آزمایی تحلیل بازار</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --text: #14171a; --muted: #5b6570;
+      --border: #e3e7ec; --primary: #0f62fe; --ok: #137333; --bad: #c5221f;
+    }
+    * { box-sizing: border-box; font-family: Vazirmatn, system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header { position: sticky; top: 0; z-index: 10; background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .container { max-width: 680px; margin: 16px auto; padding: 0 12px 64px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    input, select, textarea, button { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 14px; margin-top: 6px; background: #fff; color: var(--text); }
+    button { background: var(--primary); color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #eef1f5; color: var(--text); }
+    button.danger { background: var(--bad); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .badge { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #eef3ff; color: var(--primary); }
+    .badge.top { background: #fef3c7; color: #92400e; }
+    .badge.ok { background: #e6f4ea; color: var(--ok); }
+    .badge.bad { background: #fce8e6; color: var(--bad); }
+    img.chart { width: 100%; border-radius: 10px; margin-top: 8px; border: 1px solid var(--border); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .small-btn { width: auto; padding: 6px 10px; font-size: 12px; margin-top: 0; }
+    .comment { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>راستی‌آزمایی تحلیل</strong>
+    <div id="headerUser" class="row"></div>
+  </header>
+
+  <div class="container">
+    <div id="authBox" class="card">
+      <h3>ورود / ثبت‌نام با ایمیل</h3>
+      <p class="muted">قوانین: هرگونه بحث سیاسی، توهین، الفاظ رکیک، تبلیغ یا ارسال لینک باعث مسدودی دائمی حساب می‌شود.</p>
+      <input id="aliasInput" placeholder="اسم مستعار (فقط برای ثبت‌نام)" />
+      <input id="emailInput" type="email" placeholder="ایمیل" />
+      <input id="passInput" type="password" placeholder="رمز: حداقل ۸ کاراکتر انگلیسی، ۱ حرف بزرگ، ۱ نماد (مثل # یا $)" />
+      <label class="row muted"><input id="rulesCheck" type="checkbox" style="width:auto" /> قوانین را خواندم و می‌پذیرم</label>
+      <div class="row">
+        <button onclick="signUp()">ثبت‌نام</button>
+        <button class="secondary" onclick="signIn()">ورود</button>
+      </div>
+      <div class="row">
+        <button class="secondary" onclick="resetPassword()">فراموشی رمز (ارسال لینک به ایمیل)</button>
+      </div>
+      <div id="changePassBox" class="card" style="display:none;margin-top:10px">
+        <h4>تغییر رمز عبور</h4>
+        <input id="newPassInput" type="password" placeholder="رمز جدید (مطابق قوانین)" />
+        <button onclick="updatePassword()">ثبت رمز جدید</button>
+      </div>
+    </div>
+
+    <div id="appBox" style="display:none">
+      <div id="profileBar" class="card"></div>
+
+      <div class="card">
+        <h3>ثبت تحلیل جدید (حداکثر ۲ پست در روز)</h3>
+        <input id="symbolInput" placeholder="نام نماد (اجباری - فارسی یا انگلیسی)" required />
+        <input id="tfInput" placeholder="تایم‌فریم (اجباری - مثلاً H4 یا ۱ ساعته)" required />
+        <select id="dirInput">
+          <option value="">نقطه خرید/فروش (دلخواه)</option>
+          <option value="BUY">خرید (BUY)</option>
+          <option value="SELL">فروش (SELL)</option>
+        </select>
+        <div class="row">
+          <input id="entryInput" placeholder="نقطه ورود (دلخواه)" />
+          <input id="slInput" placeholder="حد ضرر SL (دلخواه)" />
+          <input id="tpInput" placeholder="حد سود TP (دلخواه)" />
+        </div>
+        <textarea id="descInput" placeholder="توضیحات (دلخواه - بدون لینک و تبلیغ)"></textarea>
+        <input id="chartInput" type="file" accept="image/*" required />
+        <button onclick="createPost()">انتشار تحلیل</button>
+      </div>
+
+      <div id="adminPanel" class="card" style="display:none">
+        <h3>پنل مدیریت (ادمین)</h3>
+        <div class="row">
+          <input id="targetUserId" placeholder="شناسه پروفایل کاربر (UUID)" />
+          <button class="small-btn" onclick="toggleTopAnalyst(true)">تحلیل‌گر برتر</button>
+          <button class="small-btn secondary" onclick="toggleTopAnalyst(false)">حذف برتر</button>
+          <button class="small-btn danger" onclick="banUser(true)">مسدود دائمی</button>
+        </div>
+      </div>
+
+      <div id="feed"></div>
+    </div>
+  </div>
+
+<script>
+const SUPABASE_URL = "https://knjttymxkmkckcyajkqil.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_bAHBMSEmmstIW0HwoAnkNA_UwAqUutd";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let currentUser = null;
+let currentProfile = null;
+
+const LINK_REGEX = /(https?:\/\/|www\.|t\.me\/|instagram\.com|telegram\.me|@)/i;
+const PASS_REGEX = /^(?=.*[A-Z])(?=.*[^A-Za-z0-9])[A-Za-z0-9\S]{8,}$/;
+
+function hasForbiddenLink(text) {
+  return LINK_REGEX.test(text || "");
+}
+
+function validatePassword(pw) {
+  return PASS_REGEX.test(pw || "");
+}
+
+async function signUp() {
+  const alias = document.getElementById("aliasInput").value.trim();
+  const email = document.getElementById("emailInput").value.trim();
+  const password = document.getElementById("passInput").value;
+  const accepted = document.getElementById("rulesCheck").checked;
+
+  if (!accepted) return alert("ابتدا قوانین را بپذیرید.");
+  if (!alias) return alert("اسم مستعار الزامی است.");
+  if (!validatePassword(password)) {
+    return alert("رمز باید حداقل ۸ کاراکتر انگلیسی، شامل یک حرف بزرگ و یک نماد (مثل $ یا #) باشد.");
+  }
+
+  const { data, error } = await sb.auth.signUp({ email, password });
+  if (error) return alert(error.message);
+  if (data.user) {
+    const { error: pErr } = await sb.from("profiles").insert({
+      id: data.user.id,
+      username: alias,
+      score: 0
+    });
+    if (pErr) alert("پروفایل بعد از تأیید ایمیل ساخته می‌شود: " + pErr.message);
+  }
+  alert("ایمیل تأیید ارسال شد.");
+}
+
+async function signIn() {
+  const email = document.getElementById("emailInput").value.trim();
+  const password = document.getElementById("passInput").value;
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) return alert(error.message);
+  await initSession();
+}
+
+async function resetPassword() {
+  const email = document.getElementById("emailInput").value.trim();
+  if (!email) return alert("ایمیل را وارد کنید.");
+  const { error } = await sb.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.href
+  });
+  if (error) return alert(error.message);
+  alert("لینک بازیابی رمز به ایمیل شما ارسال شد.");
+}
+
+async function updatePassword() {
+  const pw = document.getElementById("newPassInput").value;
+  if (!validatePassword(pw)) return alert("رمز جدید شرایط لازم را ندارد.");
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) return alert(error.message);
+  alert("رمز عبور با موفقیت تغییر کرد.");
+}
+
+async function logout() {
+  await sb.auth.signOut();
+  location.reload();
+}
+
+async function initSession() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return;
+  currentUser = session.user;
+
+  const { data: prof } = await sb.from("profiles").select("*").eq("id", currentUser.id).single();
+  if (prof?.is_banned) {
+    alert("حساب شما به دلیل نقض قوانین به‌صورت دائمی مسدود شده است.");
+    await logout();
+    return;
+  }
+  currentProfile = prof;
+
+  document.getElementById("authBox").style.display = "none";
+  document.getElementById("appBox").style.display = "block";
+  document.getElementById("headerUser").innerHTML = `<button class="small-btn secondary" onclick="logout()">خروج</button>`;
+
+  if (prof?.role === "admin") {
+    document.getElementById("adminPanel").style.display = "block";
+  }
+
+  await renderProfileBar();
+  await loadFeed();
+}
+
+async function renderProfileBar() {
+  const { data: myPosts } = await sb.from("posts").select("has_update").eq("author_id", currentUser.id).eq("is_deleted", false);
+  const total = myPosts?.length || 0;
+  const noResult = (myPosts || []).filter(p => !p.has_update).length;
+
+  document.getElementById("profileBar").innerHTML = `
+    <div class="row">
+      <strong>${escapeHtml(currentProfile?.username || "کاربر")}</strong>
+      <span class="badge">امتیاز: ${currentProfile?.score ?? 0}</span>
+      ${currentProfile?.is_top_analyst ? '<span class="badge top">تحلیل‌گر برتر</span>' : ''}
+    </div>
+    <p class="muted">تعداد تحلیل: ${total} | بدون نتیجه: ${noResult}</p>
+  `;
+}
+
+async function uploadChart(file) {
+  const ext = file.name.split(".").pop() || "png";
+  const path = `${currentUser.id}/${Date.now()}.${ext}`;
+  const { error } = await sb.storage.from("charts").upload(path, file, { upsert: false });
+  if (error) throw error;
+  return sb.storage.from("charts").getPublicUrl(path).data.publicUrl;
+}
+
+async function createPost() {
+  const symbol = document.getElementById("symbolInput").value.trim();
+  const timeframe = document.getElementById("tfInput").value.trim();
+  const direction = document.getElementById("dirInput").value || null;
+  const entry_price = document.getElementById("entryInput").value.trim() || null;
+  const stop_loss = document.getElementById("slInput").value.trim() || null;
+  const take_profit = document.getElementById("tpInput").value.trim() || null;
+  const analysis_text = document.getElementById("descInput").value.trim() || null;
+  const file = document.getElementById("chartInput").files[0];
+
+  if (!symbol || !timeframe || !file) return alert("نماد، تایم‌فریم و عکس چارت اجباری است.");
+  if (hasForbiddenLink(analysis_text)) return alert("ارسال لینک و تبلیغ ممنوع است.");
+
+  try {
+    const chart_url = await uploadChart(file);
+    const { error } = await sb.from("posts").
